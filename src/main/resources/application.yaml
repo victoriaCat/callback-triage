@@ -1,0 +1,7 @@
+spring:
+  application:
+    name: callback-triage
+
+  datasource:
+      url: jdbc:sqlite:callbacks.db
+      driver-class-name: org.sqlite.JDBC

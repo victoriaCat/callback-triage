@@ -27,6 +27,12 @@ class CallbackTriageApplicationTests extends TestDatabase {
 	}
 
 	@Test
+	void testsUseTheirOwnDatabaseFile() {
+		String url = environment.getProperty("spring.datasource.url");
+		assertThat(url).contains("test-databases").doesNotContain("callbacks.db");
+	}
+
+	@Test
 	void testsDoNotWriteTheLogFile() {
 		// application-test.yaml clears the log file that /diagnose reads.
 		assertThat(environment.getProperty("logging.file.name")).isEmpty();

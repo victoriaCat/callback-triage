@@ -25,7 +25,7 @@ There is no separate lint step. For a failing test run, use the `java-test-fixer
 - Configuration lives in `src/main/resources/application.yaml`. The datasource is `jdbc:sqlite:callbacks.db` in the working directory; `*.db` is git-ignored.
 - Spring Boot does not treat SQLite as an embedded database, so `schema.sql` only runs with `spring.sql.init.mode: always`. Write the schema with `CREATE TABLE IF NOT EXISTS`.
 - SQLite allows one writer at a time. Keep the Hikari pool at `maximum-pool-size: 1` (or enable WAL mode) so concurrent callbacks don't fail with "database is locked".
-- Tests must not touch the real `callbacks.db` or `logs/callbacks.log`. Every Spring test extends `TestDatabase`, which points the datasource at a temporary SQLite file (`@DynamicPropertySource` with a JUnit `@TempDir`) and turns on the `test` profile with `@ActiveProfiles("test")`.
+- Tests must not touch the real `callbacks.db` or `logs/callbacks.log`. Every Spring test extends `TestDatabase`, which points the datasource at its own SQLite file under `target/test-databases/` (`@DynamicPropertySource`; not a JUnit `@TempDir`, because Spring keeps the file open between test classes and Windows can't delete open files) and turns on the `test` profile with `@ActiveProfiles("test")`.
 - `src/test/resources/application-test.yaml` holds test-only settings; today it sets `logging.file.name` to empty, so tests log to the console only. Put new test-only config there, not in `src/main/resources/application.yaml`.
 - Callback secrets (stretch: signature check) come from per-merchant env vars, never from git.
 

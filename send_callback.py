@@ -45,7 +45,10 @@ def to_json(callback):
 
 def _mark_decimal(value):
     if isinstance(value, Decimal):
-        return f"__decimal__:{value}"
+        if not value.is_finite():
+            raise ValueError(f"can't write {value} as a JSON number")
+        # "f" always gives plain digits: Decimal("1E+3") becomes 1000, not 1E+3.
+        return f"__decimal__:{format(value, 'f')}"
     raise TypeError(f"can't write {type(value).__name__} as JSON")
 
 

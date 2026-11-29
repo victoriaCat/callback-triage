@@ -27,6 +27,7 @@ These are this project's own choices, not the provider's:
 - A body that isn't valid JSON is recorded as `invalid`, gets `400` and has its first 200 bytes logged.
 - A merchant ID not listed in `application.yaml` gets `404`.
 - A callback for a payment ID that belongs to another merchant is `unexpected` and leaves that payment unchanged.
+- A new payment needs a positive amount (at most 3 decimals and 15 whole digits) and a three-letter currency code; otherwise the callback is only `logged`.
 - Who most likely owns each decline code, and whether to retry.
 
 ## How to run it

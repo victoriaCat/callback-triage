@@ -68,6 +68,12 @@ public class CallbackService {
 			if (!complete) {
 				return paymentEvent(merchantId, callback, Outcome.LOGGED, "missing_required_fields");
 			}
+			if (!PaymentChecks.validAmount(p.amount())) {
+				return paymentEvent(merchantId, callback, Outcome.LOGGED, "invalid_amount");
+			}
+			if (!PaymentChecks.validCurrency(p.currency())) {
+				return paymentEvent(merchantId, callback, Outcome.LOGGED, "invalid_currency");
+			}
 			store.insertPayment(merchantId, callback, incoming);
 		}
 		else {

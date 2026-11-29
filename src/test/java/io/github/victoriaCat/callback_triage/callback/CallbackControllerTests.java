@@ -197,6 +197,32 @@ class CallbackControllerTests extends TestDatabase {
 	}
 
 	@Test
+	void firstCallbackWithAnOddAmountIsLoggedNotStored() throws Exception {
+		for (String amount : List.of("-5.00", "0", "1e5000", "0.0001")) {
+			send("m-alpha", """
+					{"callback_time":"2026-11-29T10:00:00Z",
+					 "payment_data":{"id":"pay-%s","status":"NEW","amount":%s,"currency":"EUR",
+					                 "created":"2026-11-29T09:59:00Z"}}
+					""".formatted(amount, amount));
+		}
+
+		assertThat(paymentCount()).isZero();
+		assertThat(outcomes()).containsExactly("logged", "logged", "logged", "logged");
+	}
+
+	@Test
+	void firstCallbackWithABadCurrencyIsLoggedNotStored() throws Exception {
+		send("m-alpha", """
+				{"callback_time":"2026-11-29T10:00:00Z",
+				 "payment_data":{"id":"pay-1","status":"NEW","amount":10.50,"currency":"euro!!",
+				                 "created":"2026-11-29T09:59:00Z"}}
+				""");
+
+		assertThat(paymentCount()).isZero();
+		assertThat(outcomes()).containsExactly("logged");
+	}
+
+	@Test
 	void rrnAndArnKeepStoredValuesWhenLeftOut() throws Exception {
 		send("m-alpha", payment("pay-1", "AUTHORIZED", "10:00:00"));
 		send("m-alpha", """

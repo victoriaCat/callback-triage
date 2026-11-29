@@ -7,7 +7,7 @@ A small Java receiver for payment provider callbacks (webhooks). It stores every
 - **A callback receiver** (Spring Boot 4, Java 21) at `POST /callbacks/{merchantId}`, one path per test merchant. It reads the body as raw bytes, works out whether it's a payment or a refund callback, and decides from the payment life cycle whether the new status may replace the stored one.
 - **Payment data in SQLite**: a `payments` table with the latest status of each payment, and a `callback_events` table with one row per callback and what the receiver did with it (`applied`, `stale`, `unexpected`, `logged` or `invalid`).
 - **Diagnostic SQL** in `sql/`: stuck payments, approval rate per merchant, top decline codes, stale and unexpected callbacks, and one payment's history.
-- **`/diagnose`**, a Claude Code skill that diagnoses callback problems (`.claude/skills/diagnose/SKILL.md`). Given a merchant ID or payment ID, Claude Code runs the diagnostic SQL with `sqlite3 -readonly`, reads the app log, and writes a short note: symptom, evidence (the rows and log lines it used), likely layer (platform, configuration, merchant code, or a bank or customer decision) and next step.
+- **`/diagnose`**, a Claude Code skill that diagnoses callback problems (`.claude/skills/diagnose/SKILL.md`). Given a merchant, payment or refund ID, Claude Code runs the diagnostic SQL with `sqlite3 -readonly`, reads the app log, and writes a short note: symptom, evidence (the rows and log lines it used), likely layer (platform, configuration, merchant code, or a bank or customer decision) and next step.
 
 ## Rules from the payment provider's docs
 
@@ -50,7 +50,7 @@ Run a query yourself:
 sqlite3 -readonly -header -column callbacks.db -cmd ".param set :merchant_id 'm-beta'" ".read sql/03_top_decline_codes.sql"
 ```
 
-Or ask Claude Code: `/diagnose m-beta`, or `/diagnose <payment ID>`.
+Or ask Claude Code: `/diagnose m-beta`, or `/diagnose <payment ID>`, or `/diagnose <refund ID>`.
 
 ## What production would add
 

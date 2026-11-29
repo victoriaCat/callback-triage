@@ -41,6 +41,7 @@ class CallbackTriageApplicationTests extends TestDatabase {
 	void testMerchantsComeFromConfig() {
 		assertThat(merchants.merchants()).containsExactly("m-alpha", "m-beta");
 		assertThat(merchants.isKnown("m-alpha")).isTrue();
+		assertThat(merchants.isKnown("m-beta")).isTrue();
 		assertThat(merchants.isKnown("m-gamma")).isFalse();
 	}
 

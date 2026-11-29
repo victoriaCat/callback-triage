@@ -32,6 +32,7 @@ public final class StatusRules {
 	/**
 	 * @param stored the status in {@code payments}, or null when nothing is stored yet
 	 * @param incoming the callback's status, never null
+	 * @return APPLIED, STALE or UNEXPECTED; never LOGGED or INVALID (see {@link Outcome})
 	 */
 	public static Outcome classify(PaymentStatus stored, PaymentStatus incoming) {
 		if (incoming == UNKNOWN || stored == UNKNOWN) {

@@ -5,6 +5,11 @@ import static io.github.victoriaCat.callback_triage.status.Outcome.STALE;
 import static io.github.victoriaCat.callback_triage.status.Outcome.UNEXPECTED;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.EnumSet;
+import java.util.List;
+
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -100,5 +105,18 @@ class StatusRulesTest {
 	void staleAndUnexpectedOutcomesAreNamedForTheDatabase() {
 		assertThat(STALE.dbValue()).isEqualTo("stale");
 		assertThat(Outcome.INVALID.dbValue()).isEqualTo("invalid");
+	}
+
+	@Test
+	void classifyOnlyEverReturnsStatusOrderOutcomes() {
+		List<PaymentStatus> stored = new ArrayList<>(Arrays.asList(PaymentStatus.values()));
+		stored.add(null);
+		var seen = EnumSet.noneOf(Outcome.class);
+		for (PaymentStatus s : stored) {
+			for (PaymentStatus incoming : PaymentStatus.values()) {
+				seen.add(StatusRules.classify(s, incoming));
+			}
+		}
+		assertThat(seen).containsExactlyInAnyOrder(APPLIED, STALE, UNEXPECTED);
 	}
 }

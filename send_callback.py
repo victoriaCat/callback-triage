@@ -16,10 +16,12 @@ again creates new payments instead of replaying old ones.
 
 import argparse
 import json
+import re
 import sys
 import urllib.error
 import urllib.request
 from datetime import datetime, timedelta, timezone
+from decimal import Decimal
 
 NOW = datetime.now(timezone.utc).replace(microsecond=0)
 DECLINE_REASONS = {
@@ -31,6 +33,19 @@ DECLINE_REASONS = {
 }
 
 
+def to_json(callback):
+    """Compact JSON text. Decimal amounts become JSON numbers with their digits kept exactly
+    (25.00 stays 25.00), which plain json.dumps can't do: floats would turn it into 25.0."""
+    text = json.dumps(callback, separators=(",", ":"), ensure_ascii=False, default=_mark_decimal)
+    return re.sub(r'"__decimal__:(-?[0-9]+(?:\.[0-9]+)?)"', r"\1", text)
+
+
+def _mark_decimal(value):
+    if isinstance(value, Decimal):
+        return f"__decimal__:{value}"
+    raise TypeError(f"can't write {type(value).__name__} as JSON")
+
+
 def iso(moment):
     return moment.strftime("%Y-%m-%dT%H:%M:%SZ")
 
@@ -39,7 +54,7 @@ def ago(**delta):
     return NOW - timedelta(**delta)
 
 
-def payment_callback(payment_id, status, created, sent, amount="25.00", decline_code=None, rrn=True):
+def payment_callback(payment_id, status, created, sent, amount=Decimal("25.00"), decline_code=None, rrn=True):
     payment_data = {
         "id": payment_id,
         "status": status,
@@ -139,7 +154,7 @@ def scenarios(run):
 
     refund_created = ago(hours=20)
     refund = [("m-alpha", refund_callback(a("001"), f"ref-a-{run}-001", "COMPLETED", refund_created,
-                                          refund_created + timedelta(minutes=1), "10.00", "15.00"), "logged")]
+                                          refund_created + timedelta(minutes=1), Decimal("10.00"), Decimal("15.00")), "logged")]
 
     return {
         "success": success,
@@ -185,7 +200,7 @@ def main():
         print(f"== {name}")
         for merchant, callback, expected in all_scenarios[name]:
             # Build the bytes once and send exactly these, so a signature over them would stay valid.
-            body = json.dumps(callback, separators=(",", ":"), ensure_ascii=False)
+            body = to_json(callback)
             data = callback.get("refund_data") or callback["payment_data"]
             label = f"{merchant:8} {callback['payment_data']['id']:24} {data['status']:12} expect {expected}"
             if args.dry_run:

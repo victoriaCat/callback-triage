@@ -125,6 +125,19 @@ class CallbackControllerTests extends TestDatabase {
 	}
 
 	@Test
+	void paymentStatusIsStoredUnderItsStandardName() throws Exception {
+		send("m-alpha", payment("pay-1", " in_progress ", "10:00:00"));
+		assertThat(payment("pay-1")).containsEntry("status", "IN_PROGRESS");
+
+		send("m-alpha", payment("pay-1", "completed", "10:01:00"));
+
+		assertThat(payment("pay-1")).containsEntry("status", "COMPLETED");
+		// The event keeps the callback's own spelling (trimmed), as evidence.
+		assertThat(events()).extracting(e -> e.get("status")).containsExactly("in_progress", "completed");
+		assertThat(outcomes()).containsExactly("applied", "applied");
+	}
+
+	@Test
 	void unknownStatusIsUnexpectedAndKeepsStoredStatus() throws Exception {
 		send("m-alpha", payment("pay-1", "AUTHORIZED", "10:00:00"));
 		Map<String, Object> before = payment("pay-1");

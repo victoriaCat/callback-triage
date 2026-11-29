@@ -68,13 +68,13 @@ public class CallbackService {
 			if (!complete) {
 				return paymentEvent(merchantId, callback, Outcome.LOGGED, "missing_required_fields");
 			}
-			store.insertPayment(merchantId, callback);
+			store.insertPayment(merchantId, callback, incoming);
 		}
 		else {
 			if (!hasTime) {
 				return paymentEvent(merchantId, callback, Outcome.LOGGED, "missing_callback_time");
 			}
-			store.updatePayment(merchantId, callback);
+			store.updatePayment(merchantId, callback, incoming);
 		}
 		return paymentEvent(merchantId, callback, Outcome.APPLIED, null);
 	}

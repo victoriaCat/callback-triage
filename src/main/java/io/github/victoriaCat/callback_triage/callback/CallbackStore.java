@@ -6,6 +6,8 @@ import java.util.Optional;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
+import io.github.victoriaCat.callback_triage.status.PaymentStatus;
+
 /**
  * SQLite access for callbacks. Every time is stored as {@code datetime(:value)}, so the ISO-8601 text from
  * callbacks ("2026-11-29T09:10:49Z") becomes "2026-11-29 09:10:49" and compares correctly with
@@ -39,7 +41,8 @@ public class CallbackStore {
 	public record StoredPayment(String merchantId, String status) {
 	}
 
-	public void insertPayment(String merchantId, Callback callback) {
+	/** Stores a new payment; {@code status} is saved under its standard name, whatever the callback's spelling. */
+	public void insertPayment(String merchantId, Callback callback, PaymentStatus status) {
 		Callback.PaymentData p = callback.paymentData();
 		jdbc.sql("""
 				INSERT INTO payments (id, merchant_id, merchant_order_id, payment_method, status, decline_code,
@@ -53,7 +56,7 @@ public class CallbackStore {
 			.param("merchantId", merchantId)
 			.param("merchantOrderId", callback.merchantOrderId())
 			.param("paymentMethod", callback.paymentMethod())
-			.param("status", p.status().strip())
+			.param("status", status.name())
 			.param("declineCode", p.declineCode())
 			.param("declineReason", p.declineReason())
 			.param("amount", decimalText(p.amount()))
@@ -69,7 +72,7 @@ public class CallbackStore {
 	}
 
 	/** Applies a newer status. Optional fields keep their stored value when the callback leaves them out. */
-	public void updatePayment(String merchantId, Callback callback) {
+	public void updatePayment(String merchantId, Callback callback, PaymentStatus status) {
 		Callback.PaymentData p = callback.paymentData();
 		jdbc.sql("""
 				UPDATE payments
@@ -87,7 +90,7 @@ public class CallbackStore {
 				""")
 			.param("id", p.id())
 			.param("merchantId", merchantId)
-			.param("status", p.status().strip())
+			.param("status", status.name())
 			.param("declineCode", p.declineCode())
 			.param("declineReason", p.declineReason())
 			.param("merchantOrderId", callback.merchantOrderId())

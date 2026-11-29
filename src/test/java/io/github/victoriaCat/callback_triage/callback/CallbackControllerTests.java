@@ -218,6 +218,35 @@ class CallbackControllerTests extends TestDatabase {
 	}
 
 	@Test
+	void refundCallbackWithNestedCardIsLoggedWithoutTouchingPayments() throws Exception {
+		send("m-alpha", payment("pay-1", "COMPLETED", "10:00:00"));
+		Map<String, Object> before = payment("pay-1");
+
+		send("m-alpha", """
+				{"callback_time":"2026-11-29T11:00:00Z",
+				 "card_account":{"card":{"card_brand":"MASTERCARD","issuing_country_code":"RS","masked_pan":"5555...4444"}},
+				 "payment_data":{"id":"pay-1","remaining_amount":5.50},
+				 "refund_data":{"id":"ref-1","status":"COMPLETED","amount":5.00,"currency":"EUR",
+				                "created":"2026-11-29T10:59:00Z"}}
+				""");
+
+		assertThat(payment("pay-1")).isEqualTo(before);
+		assertThat(outcomes()).containsExactly("applied", "logged");
+	}
+
+	@Test
+	void nestedCardShapeIsStoredForAPayment() throws Exception {
+		send("m-alpha", """
+				{"callback_time":"2026-11-29T10:00:00Z",
+				 "card_account":{"card":{"card_brand":"MASTERCARD","issuing_country_code":"RS"}},
+				 "payment_data":{"id":"pay-1","status":"NEW","amount":10.50,"currency":"EUR",
+				                 "created":"2026-11-29T09:59:00Z"}}
+				""");
+
+		assertThat(payment("pay-1")).containsEntry("card_brand", "MASTERCARD").containsEntry("issuing_country_code", "RS");
+	}
+
+	@Test
 	void callbackWithoutPaymentDataIsLoggedAsOther() throws Exception {
 		send("m-alpha", "{\"callback_time\":\"2026-11-29T10:00:00Z\"}");
 

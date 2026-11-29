@@ -73,6 +73,10 @@ def refund_callback(payment_id, refund_id, status, created, sent, amount, remain
         "callback_time": iso(sent),
         "payment_method": "BANKCARD",
         "merchant_order": {"id": "order-" + payment_id},
+        # Refund callbacks nest the card fields under card_account.card, unlike payment callbacks.
+        "card_account": {
+            "card": {"masked_pan": "411111...1111", "card_brand": "VISA", "issuing_country_code": "DE"},
+        },
         "payment_data": {"id": payment_id, "remaining_amount": remaining},
         "refund_data": {
             "id": refund_id,

@@ -52,9 +52,9 @@ public class CallbackStore {
 			.param("declineReason", p.declineReason())
 			.param("amount", decimalText(p.amount()))
 			.param("currency", p.currency())
-			.param("cardBrand", callback.cardAccount() == null ? null : callback.cardAccount().cardBrand())
+			.param("cardBrand", callback.cardAccount() == null ? null : callback.cardAccount().brand())
 			.param("issuingCountryCode",
-					callback.cardAccount() == null ? null : callback.cardAccount().issuingCountryCode())
+					callback.cardAccount() == null ? null : callback.cardAccount().countryCode())
 			.param("rrn", p.rrn())
 			.param("arn", p.arn())
 			.param("created", p.created())
@@ -85,9 +85,9 @@ public class CallbackStore {
 			.param("declineReason", p.declineReason())
 			.param("merchantOrderId", callback.merchantOrderId())
 			.param("paymentMethod", callback.paymentMethod())
-			.param("cardBrand", callback.cardAccount() == null ? null : callback.cardAccount().cardBrand())
+			.param("cardBrand", callback.cardAccount() == null ? null : callback.cardAccount().brand())
 			.param("issuingCountryCode",
-					callback.cardAccount() == null ? null : callback.cardAccount().issuingCountryCode())
+					callback.cardAccount() == null ? null : callback.cardAccount().countryCode())
 			.param("rrn", p.rrn())
 			.param("arn", p.arn())
 			.param("callbackTime", callback.callbackTime())

@@ -46,8 +46,30 @@ public record Callback(
 			@JsonProperty("created") String created) {
 	}
 
+	/**
+	 * Payment callbacks put the card fields on {@code card_account} itself; refund callbacks nest them under
+	 * {@code card_account.card}. {@link #brand()} and {@link #countryCode()} read either shape.
+	 */
 	@JsonIgnoreProperties(ignoreUnknown = true)
 	public record CardAccount(
+			@JsonProperty("card_brand") String cardBrand,
+			@JsonProperty("issuing_country_code") String issuingCountryCode,
+			@JsonProperty("card") Card card) {
+
+		/** The card brand from the flat shape, or else from the nested one. */
+		public String brand() {
+			return cardBrand != null ? cardBrand : card == null ? null : card.cardBrand();
+		}
+
+		/** The issuing country from the flat shape, or else from the nested one. */
+		public String countryCode() {
+			return issuingCountryCode != null ? issuingCountryCode : card == null ? null : card.issuingCountryCode();
+		}
+	}
+
+	/** {@code card_account.card} in refund callbacks. */
+	@JsonIgnoreProperties(ignoreUnknown = true)
+	public record Card(
 			@JsonProperty("card_brand") String cardBrand,
 			@JsonProperty("issuing_country_code") String issuingCountryCode) {
 	}

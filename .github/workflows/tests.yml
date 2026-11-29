@@ -1,0 +1,36 @@
+name: tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: tests (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        # Windows is here on purpose: it can't delete files that are still open,
+        # so it catches test-database cleanup problems that Linux hides.
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+
+      - name: Run the tests (Linux)
+        if: runner.os != 'Windows'
+        run: ./mvnw -B test
+
+      - name: Run the tests (Windows)
+        if: runner.os == 'Windows'
+        run: .\mvnw.cmd -B test

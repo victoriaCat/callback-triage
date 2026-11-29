@@ -3,5 +3,24 @@ spring:
     name: callback-triage
 
   datasource:
-      url: jdbc:sqlite:callbacks.db
-      driver-class-name: org.sqlite.JDBC
+    url: jdbc:sqlite:callbacks.db
+    driver-class-name: org.sqlite.JDBC
+    hikari:
+      # SQLite allows one writer at a time.
+      maximum-pool-size: 1
+
+  sql:
+    init:
+      # SQLite isn't treated as an embedded database, so schema.sql needs this.
+      mode: always
+
+callback-triage:
+  # Test merchants; a callback for any other merchant ID gets 404.
+  merchants:
+    - m-alpha
+    - m-beta
+
+logging:
+  file:
+    # /diagnose reads the one-line-per-callback log from here.
+    name: logs/callbacks.log

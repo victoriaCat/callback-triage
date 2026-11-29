@@ -25,7 +25,8 @@ There is no separate lint step. For a failing test run, use the `java-test-fixer
 - Configuration lives in `src/main/resources/application.yaml`. The datasource is `jdbc:sqlite:callbacks.db` in the working directory; `*.db` is git-ignored.
 - Spring Boot does not treat SQLite as an embedded database, so `schema.sql` only runs with `spring.sql.init.mode: always`. Write the schema with `CREATE TABLE IF NOT EXISTS`.
 - SQLite allows one writer at a time. Keep the Hikari pool at `maximum-pool-size: 1` (or enable WAL mode) so concurrent callbacks don't fail with "database is locked".
-- Tests must not touch the real `callbacks.db`: point the datasource at a temporary file (for example with `@DynamicPropertySource` and a JUnit `@TempDir`).
+- Tests must not touch the real `callbacks.db` or `logs/callbacks.log`. Every Spring test extends `TestDatabase`, which points the datasource at its own SQLite file under `target/test-databases/` (`@DynamicPropertySource`; not a JUnit `@TempDir`, because Spring keeps the file open between test classes and Windows can't delete open files) and turns on the `test` profile with `@ActiveProfiles("test")`.
+- `src/test/resources/application-test.yaml` holds test-only settings; today it sets `logging.file.name` to empty, so tests log to the console only. Put new test-only config there, not in `src/main/resources/application.yaml`.
 - Callback secrets (stretch: signature check) come from per-merchant env vars, never from git.
 
 ## Receiver rules
@@ -41,8 +42,15 @@ These come from the payment provider's callback and transaction life cycle docs.
   - anything else → `unexpected`, stored status kept;
   - the same status again → `applied` (or `duplicate` once that stretch item exists).
 - Always reply `200` with body `OK` for an accepted callback, whatever its outcome; the provider retries anything else for about 37 hours. (Stretch: a bad signature returns `401` and is recorded as `rejected`.)
-- Log one line per callback with callback type, merchant ID, payment ID (or refund ID), status and outcome. `/diagnose` reads these lines, so keep the format stable.
+- A merchant ID not listed under `callback-triage.merchants` in `application.yaml` gets `404` and nothing is stored.
+- A body that isn't valid callback JSON is stored as `callback_type` `other`, outcome `invalid`, gets `400`, and its first 200 bytes are logged.
+- A status the receiver doesn't know maps to `PaymentStatus.UNKNOWN`: outcome `unexpected`, stored status kept, `200 OK`, a warning logged, and no payment created if none is stored. Records keep `status` as a String; `payments.status` always holds the standard upper-case name, while `callback_events.status` keeps the callback's own spelling.
+- A payment ID already stored under another merchant is `unexpected` (log `note=other_merchant`) and never changes that payment; lookups and updates are by payment ID and merchant.
+- Reading the stored status, classifying, upserting the payment and inserting the event happen in one `@Transactional` method (`CallbackService.process`).
+- Times: insert every time as `datetime(:value)` and compare as `datetime(col)`. Callback times arrive as ISO-8601 text with `T` and `Z`, which doesn't compare correctly with `datetime('now')` as plain strings.
+- Log one line per callback with callback type, merchant ID, payment ID (or refund ID), status and outcome, then `code=<decline_code>` when a payment callback has one, before any `note=`. `/diagnose` reads these lines, so keep the format stable.
 - Amounts are decimal text in SQLite and `BigDecimal` in Java, never `double`.
+- A new payment needs a positive amount with at most 3 decimals and 15 whole digits, and a three-letter upper-case currency (`PaymentChecks`). Otherwise the callback is `logged` with `note=invalid_amount` or `note=invalid_currency` and no payment is created.
 - Don't store the `customer` block (email, phone, IP) or the cardholder name.
 
 Allowed status moves:

@@ -50,7 +50,12 @@ public class CallbackService {
 					isBlank(p.id()) ? "missing_payment_id" : "missing_status");
 		}
 
-		PaymentStatus stored = store.storedStatus(p.id()).map(PaymentStatus::from).orElse(null);
+		var storedPayment = store.storedPayment(p.id());
+		if (storedPayment.isPresent() && !storedPayment.get().merchantId().equals(merchantId)) {
+			// The payment ID belongs to another merchant: never let one merchant's callback change it.
+			return paymentEvent(merchantId, callback, Outcome.UNEXPECTED, "other_merchant");
+		}
+		PaymentStatus stored = storedPayment.map(sp -> PaymentStatus.from(sp.status())).orElse(null);
 		Outcome outcome = StatusRules.classify(stored, incoming);
 		if (outcome != Outcome.APPLIED) {
 			return paymentEvent(merchantId, callback, outcome, incoming == PaymentStatus.UNKNOWN ? "unknown_status" : null);
@@ -69,7 +74,7 @@ public class CallbackService {
 			if (!hasTime) {
 				return paymentEvent(merchantId, callback, Outcome.LOGGED, "missing_callback_time");
 			}
-			store.updatePayment(callback);
+			store.updatePayment(merchantId, callback);
 		}
 		return paymentEvent(merchantId, callback, Outcome.APPLIED, null);
 	}

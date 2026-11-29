@@ -28,9 +28,15 @@ public class CallbackStore {
 		return jdbc.sql("SELECT datetime(:value)").param("value", value).query(String.class).optional();
 	}
 
-	public Optional<String> storedStatus(String paymentId) {
-		return jdbc.sql("SELECT status FROM payments WHERE id = :id").param("id", paymentId).query(String.class)
+	/** The merchant and status stored for a payment ID, if any. */
+	public Optional<StoredPayment> storedPayment(String paymentId) {
+		return jdbc.sql("SELECT merchant_id, status FROM payments WHERE id = :id")
+			.param("id", paymentId)
+			.query((rs, row) -> new StoredPayment(rs.getString("merchant_id"), rs.getString("status")))
 			.optional();
+	}
+
+	public record StoredPayment(String merchantId, String status) {
 	}
 
 	public void insertPayment(String merchantId, Callback callback) {
@@ -63,7 +69,7 @@ public class CallbackStore {
 	}
 
 	/** Applies a newer status. Optional fields keep their stored value when the callback leaves them out. */
-	public void updatePayment(Callback callback) {
+	public void updatePayment(String merchantId, Callback callback) {
 		Callback.PaymentData p = callback.paymentData();
 		jdbc.sql("""
 				UPDATE payments
@@ -77,9 +83,10 @@ public class CallbackStore {
 				    rrn                  = COALESCE(:rrn, rrn),
 				    arn                  = COALESCE(:arn, arn),
 				    callback_time        = datetime(:callbackTime)
-				WHERE id = :id
+				WHERE id = :id AND merchant_id = :merchantId
 				""")
 			.param("id", p.id())
+			.param("merchantId", merchantId)
 			.param("status", p.status().strip())
 			.param("declineCode", p.declineCode())
 			.param("declineReason", p.declineReason())

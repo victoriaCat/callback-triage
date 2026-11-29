@@ -111,6 +111,20 @@ class CallbackControllerTests extends TestDatabase {
 	}
 
 	@Test
+	void callbackOnAnotherMerchantsPathLeavesThePaymentUnchanged() throws Exception {
+		send("m-alpha", payment("pay-1", "NEW", "10:00:00"));
+		Map<String, Object> before = payment("pay-1");
+
+		send("m-beta", payment("pay-1", "COMPLETED", "10:01:00"));
+
+		assertThat(payment("pay-1")).isEqualTo(before).containsEntry("merchant_id", "m-alpha")
+			.containsEntry("status", "NEW");
+		assertThat(events()).last().satisfies(e -> assertThat(e).containsEntry("merchant_id", "m-beta")
+			.containsEntry("payment_id", "pay-1").containsEntry("status", "COMPLETED")
+			.containsEntry("outcome", "unexpected"));
+	}
+
+	@Test
 	void unknownStatusIsUnexpectedAndKeepsStoredStatus() throws Exception {
 		send("m-alpha", payment("pay-1", "AUTHORIZED", "10:00:00"));
 		Map<String, Object> before = payment("pay-1");

@@ -44,6 +44,7 @@ These come from the payment provider's callback and transaction life cycle docs.
 - A merchant ID not listed under `callback-triage.merchants` in `application.yaml` gets `404` and nothing is stored.
 - A body that isn't valid callback JSON is stored as `callback_type` `other`, outcome `invalid`, gets `400`, and its first 200 bytes are logged.
 - A status the receiver doesn't know maps to `PaymentStatus.UNKNOWN`: outcome `unexpected`, stored status kept, `200 OK`, a warning logged, and no payment created if none is stored. Records keep `status` as a String.
+- A payment ID already stored under another merchant is `unexpected` (log `note=other_merchant`) and never changes that payment; lookups and updates are by payment ID and merchant.
 - Reading the stored status, classifying, upserting the payment and inserting the event happen in one `@Transactional` method (`CallbackService.process`).
 - Times: insert every time as `datetime(:value)` and compare as `datetime(col)`. Callback times arrive as ISO-8601 text with `T` and `Z`, which doesn't compare correctly with `datetime('now')` as plain strings.
 - Log one line per callback with callback type, merchant ID, payment ID (or refund ID), status and outcome. `/diagnose` reads these lines, so keep the format stable.

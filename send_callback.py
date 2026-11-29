@@ -201,11 +201,16 @@ def scenarios(run):
     }
 
 
+# Talk to the receiver directly. urllib would otherwise send even localhost requests through any proxy set in
+# HTTP_PROXY / HTTPS_PROXY, and they would fail or never reach the receiver.
+DIRECT = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+
+
 def send(url, merchant, body):
     request = urllib.request.Request(f"{url}/callbacks/{merchant}", data=body.encode("utf-8"), method="POST",
                                      headers={"Content-Type": "application/json"})
     try:
-        with urllib.request.urlopen(request, timeout=10) as response:
+        with DIRECT.open(request, timeout=10) as response:
             return response.status, response.read().decode()
     except urllib.error.HTTPError as e:
         return e.code, e.read().decode()

@@ -50,7 +50,7 @@ Run the queries with headers so the rows can be quoted: `sqlite3 -readonly -head
 - Take the `payment_id` from those rows. If it's empty, say the refund callback didn't name its payment, and continue with the refund rows alone.
 - Otherwise run `sql/05_payment_history.sql` and the payment row query above with that payment ID. Refund callbacks are only `logged` in the core, so a refund never changes the payment's status.
 
-Then read the log lines for the ID, with line numbers: `grep -n -- "$ID" logs/callbacks.log | tail -n 50`. For a refund, the lines show it as `refund=<ID>`; also read the payment's lines with its payment ID. For a merchant, also look for its `outcome=invalid`, `note=` and `reason=unknown_merchant` lines. If the log is missing, say so and continue with the database alone.
+Then read the log lines for the ID, with line numbers: `grep -n -- "$ID" logs/callbacks.log | tail -n 50`. A payment callback with a decline code shows it as `code=<code>` after the outcome. For a refund, the lines show it as `refund=<ID>`; also read the payment's lines with its payment ID. For a merchant, also look for its `outcome=invalid`, `note=` and `reason=unknown_merchant` lines. If the log is missing, say so and continue with the database alone.
 
 ## 4. Decide the likely layer
 

@@ -48,7 +48,7 @@ These come from the payment provider's callback and transaction life cycle docs.
 - A payment ID already stored under another merchant is `unexpected` (log `note=other_merchant`) and never changes that payment; lookups and updates are by payment ID and merchant.
 - Reading the stored status, classifying, upserting the payment and inserting the event happen in one `@Transactional` method (`CallbackService.process`).
 - Times: insert every time as `datetime(:value)` and compare as `datetime(col)`. Callback times arrive as ISO-8601 text with `T` and `Z`, which doesn't compare correctly with `datetime('now')` as plain strings.
-- Log one line per callback with callback type, merchant ID, payment ID (or refund ID), status and outcome. `/diagnose` reads these lines, so keep the format stable.
+- Log one line per callback with callback type, merchant ID, payment ID (or refund ID), status and outcome, then `code=<decline_code>` when a payment callback has one, before any `note=`. `/diagnose` reads these lines, so keep the format stable.
 - Amounts are decimal text in SQLite and `BigDecimal` in Java, never `double`.
 - A new payment needs a positive amount with at most 3 decimals and 15 whole digits, and a three-letter upper-case currency (`PaymentChecks`). Otherwise the callback is `logged` with `note=invalid_amount` or `note=invalid_currency` and no payment is created.
 - Don't store the `customer` block (email, phone, IP) or the cardholder name.

@@ -1,7 +1,9 @@
 package io.github.victoriaCat.callback_triage.callback;
 
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.List;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -15,7 +17,8 @@ import io.github.victoriaCat.callback_triage.status.StatusRules;
 /**
  * Classifies and stores callbacks. Writes one log line per callback, which /diagnose reads:
  * {@code callback type=<type> merchant=<id> payment=<id> refund=<id> status=<status> outcome=<outcome>}
- * with an optional {@code note=...} or {@code body="..."} at the end.
+ * then {@code code=<decline code>} when a payment callback has one, and an optional {@code note=...} or
+ * {@code body="..."} at the end.
  */
 @Service
 public class CallbackService {
@@ -36,11 +39,11 @@ public class CallbackService {
 		if (callback.refundData() != null) {
 			Callback.RefundData r = callback.refundData();
 			return record(new CallbackEvent(CallbackType.REFUND, merchantId, callback.paymentId(), r.id(),
-					callback.merchantOrderId(), r.status(), callback.callbackTime(), Outcome.LOGGED), null);
+					callback.merchantOrderId(), r.status(), callback.callbackTime(), Outcome.LOGGED), null, null);
 		}
 		if (callback.paymentData() == null) {
 			return record(new CallbackEvent(CallbackType.OTHER, merchantId, null, null, callback.merchantOrderId(),
-					null, callback.callbackTime(), Outcome.LOGGED), "no_payment_data");
+					null, callback.callbackTime(), Outcome.LOGGED), null, "no_payment_data");
 		}
 
 		Callback.PaymentData p = callback.paymentData();
@@ -97,15 +100,20 @@ public class CallbackService {
 	private Outcome paymentEvent(String merchantId, Callback callback, Outcome outcome, String note) {
 		Callback.PaymentData p = callback.paymentData();
 		return record(new CallbackEvent(CallbackType.PAYMENT, merchantId, p.id(), null, callback.merchantOrderId(),
-				p.status() == null ? null : p.status().strip(), callback.callbackTime(), outcome), note);
+				p.status() == null ? null : p.status().strip(), callback.callbackTime(), outcome), p.declineCode(), note);
 	}
 
-	private Outcome record(CallbackEvent e, String note) {
+	private Outcome record(CallbackEvent e, String declineCode, String note) {
 		store.insertEvent(e);
+		boolean hasCode = !isBlank(declineCode);
 		String line = "callback type={} merchant={} payment={} refund={} status={} outcome={}"
-				+ (note == null ? "" : " note=" + note);
-		Object[] args = { e.type().dbValue(), clean(e.merchantId()), clean(e.paymentId()), clean(e.refundId()),
-				clean(e.status()), e.outcome().dbValue() };
+				+ (hasCode ? " code={}" : "") + (note == null ? "" : " note=" + note);
+		List<Object> values = new ArrayList<>(List.of(e.type().dbValue(), clean(e.merchantId()),
+				clean(e.paymentId()), clean(e.refundId()), clean(e.status()), e.outcome().dbValue()));
+		if (hasCode) {
+			values.add(clean(declineCode));
+		}
+		Object[] args = values.toArray();
 		if (e.outcome() == Outcome.UNEXPECTED || (note != null && e.outcome() == Outcome.LOGGED
 				&& e.type() == CallbackType.PAYMENT)) {
 			log.warn(line, args);

@@ -9,6 +9,7 @@ diagnostic queries ("stuck for more than an hour", "last 7 days") find them.
     python3 send_callback.py --only stuck     # one scenario
     python3 send_callback.py --list
     python3 send_callback.py --dry-run        # print the bodies, send nothing
+    python3 send_callback.py --check          # also check each outcome in callbacks.db
 
 Payment IDs carry a run ID (default: the current time), so running the script
 again creates new payments instead of replaying old ones.
@@ -17,11 +18,13 @@ again creates new payments instead of replaying old ones.
 import argparse
 import json
 import re
+import sqlite3
 import sys
 import urllib.error
 import urllib.request
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
+from pathlib import Path
 
 NOW = datetime.now(timezone.utc).replace(microsecond=0)
 DECLINE_REASONS = {
@@ -177,6 +180,32 @@ def send(url, merchant, body):
         return e.code, e.read().decode()
 
 
+def open_db(path):
+    """Opens the receiver's database read-only, or returns None when it doesn't exist."""
+    db = Path(path).resolve()
+    if not db.exists():
+        return None
+    return sqlite3.connect(db.as_uri() + "?mode=ro", uri=True)
+
+
+def last_event_id(db):
+    return db.execute("SELECT COALESCE(MAX(id), 0) FROM callback_events").fetchone()[0]
+
+
+def check_outcomes(db, after_id, sent):
+    """Compares the event rows written after after_id with what was sent, in order.
+    Assumes nothing else sent callbacks to the receiver at the same time."""
+    rows = db.execute("SELECT merchant_id, payment_id, outcome FROM callback_events WHERE id > ? ORDER BY id",
+                      (after_id,)).fetchall()
+    problems = []
+    if len(rows) != len(sent):
+        problems.append(f"sent {len(sent)} callbacks but found {len(rows)} new event rows")
+    for (merchant, payment_id, expected, label), row in zip(sent, rows):
+        if row != (merchant, payment_id, expected):
+            problems.append(f"{label}: stored as {row[2]} for {row[0]} {row[1]}")
+    return problems
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--url", default="http://localhost:8080")
@@ -184,6 +213,9 @@ def main():
     parser.add_argument("--run-id", default=NOW.strftime("%m%d%H%M%S"))
     parser.add_argument("--list", action="store_true", help="list the scenarios and exit")
     parser.add_argument("--dry-run", action="store_true", help="print the bodies instead of sending them")
+    parser.add_argument("--check", action="store_true",
+                        help="after sending, check each callback's outcome in the receiver's database")
+    parser.add_argument("--db", default="callbacks.db", help="the receiver's database, for --check")
     args = parser.parse_args()
 
     all_scenarios = scenarios(args.run_id)
@@ -194,6 +226,15 @@ def main():
     unknown = set(args.only or []) - set(all_scenarios)
     if unknown:
         parser.error("unknown scenario: " + ", ".join(sorted(unknown)))
+
+    db = None
+    if args.check and not args.dry_run:
+        db = open_db(args.db)
+        if db is None:
+            print(f"--check needs the receiver's database, and {args.db} doesn't exist. Start the receiver first.")
+            return 1
+        start_id = last_event_id(db)
+    sent = []
 
     failures = 0
     for name in args.only or all_scenarios:
@@ -213,9 +254,17 @@ def main():
                 return 1
             ok = status == 200 and reply == "OK"
             failures += not ok
+            sent.append((merchant, callback["payment_data"].get("id"), expected, label))
             print(f"{label}  -> {status} {reply}")
     if failures:
         print(f"{failures} callbacks were not accepted")
+    if db is not None:
+        problems = check_outcomes(db, start_id, sent)
+        for problem in problems:
+            print("MISMATCH " + problem)
+        print(f"check: {len(sent) - len(problems)} of {len(sent)} outcomes as expected" if problems
+              else f"check: all {len(sent)} outcomes as expected")
+        failures += len(problems)
     return 1 if failures else 0
 
 

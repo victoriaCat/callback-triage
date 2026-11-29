@@ -57,7 +57,15 @@ def ago(**delta):
     return NOW - timedelta(**delta)
 
 
-def payment_callback(payment_id, status, created, sent, amount=Decimal("25.00"), decline_code=None, rrn=True):
+def card_rrn(payment_id, status):
+    """A made-up retrieval reference number (rrn). The bank gives one once it has authorized a card payment,
+    so there is none while the payment is NEW or IN_PROGRESS, or when it is DECLINED."""
+    return None if status in ("NEW", "IN_PROGRESS", "DECLINED") else "rrn-" + payment_id
+
+
+def payment_callback(payment_id, status, created, sent, amount=Decimal("25.00"), decline_code=None,
+                     rrn=None, arn=None):
+    """rrn and arn are strings, sent only when given."""
     payment_data = {
         "id": payment_id,
         "status": status,
@@ -65,8 +73,10 @@ def payment_callback(payment_id, status, created, sent, amount=Decimal("25.00"),
         "currency": "EUR",
         "created": iso(created),
     }
-    if rrn and status not in ("NEW", "IN_PROGRESS", "DECLINED"):
-        payment_data["rrn"] = "rrn-" + payment_id
+    if rrn:
+        payment_data["rrn"] = rrn
+    if arn:
+        payment_data["arn"] = arn
     if decline_code:
         payment_data["decline_code"] = decline_code
         payment_data["decline_reason"] = DECLINE_REASONS.get(decline_code, "Declined")
@@ -112,7 +122,8 @@ def scenarios(run):
     b = lambda n: f"pay-b-{run}-{n}"
 
     def lifecycle(merchant, pid, created, statuses):
-        return [(merchant, payment_callback(pid, s, created, created + timedelta(minutes=i + 1)), "applied")
+        return [(merchant, payment_callback(pid, s, created, created + timedelta(minutes=i + 1), rrn=card_rrn(pid, s)),
+                 "applied")
                 for i, s in enumerate(statuses)]
 
     success = []
@@ -131,15 +142,18 @@ def scenarios(run):
     created = ago(days=1, hours=5)
     out_of_order = [
         ("m-alpha", payment_callback(a("020"), "IN_PROGRESS", created, created + timedelta(minutes=1)), "applied"),
-        ("m-alpha", payment_callback(a("020"), "COMPLETED", created, created + timedelta(minutes=3)), "applied"),
-        ("m-alpha", payment_callback(a("020"), "AUTHORIZED", created, created + timedelta(minutes=2)), "stale"),
+        ("m-alpha", payment_callback(a("020"), "COMPLETED", created, created + timedelta(minutes=3),
+                                     rrn=card_rrn(a("020"), "COMPLETED")), "applied"),
+        ("m-alpha", payment_callback(a("020"), "AUTHORIZED", created, created + timedelta(minutes=2),
+                                     rrn=card_rrn(a("020"), "AUTHORIZED")), "stale"),
     ]
 
     created = ago(days=2, hours=3)
     impossible = [
         ("m-alpha", payment_callback(a("030"), "DECLINED", created, created + timedelta(minutes=1),
                                      decline_code="13"), "applied"),
-        ("m-alpha", payment_callback(a("030"), "COMPLETED", created, created + timedelta(minutes=2)), "unexpected"),
+        ("m-alpha", payment_callback(a("030"), "COMPLETED", created, created + timedelta(minutes=2),
+                                     rrn=card_rrn(a("030"), "COMPLETED")), "unexpected"),
     ]
 
     created = ago(hours=3)
@@ -155,6 +169,13 @@ def scenarios(run):
         many_declines.append(("m-beta", payment_callback(pid, "DECLINED", created, created + timedelta(minutes=3),
                                                          decline_code=code), "applied"))
 
+    # The arn can arrive in a later callback. This one repeats COMPLETED with the arn and without the rrn;
+    # the receiver should keep the stored rrn and add the arn.
+    created = ago(days=2, hours=6)
+    late_arn = lifecycle("m-alpha", a("050"), created, ["NEW", "IN_PROGRESS", "AUTHORIZED", "COMPLETED"])
+    late_arn.append(("m-alpha", payment_callback(a("050"), "COMPLETED", created, created + timedelta(days=1),
+                                                 arn="arn-" + a("050")), "applied"))
+
     refund_created = ago(hours=20)
     refund = [("m-alpha", refund_callback(a("001"), f"ref-a-{run}-001", "COMPLETED", refund_created,
                                           refund_created + timedelta(minutes=1), Decimal("10.00"), Decimal("15.00")), "logged")]
@@ -166,6 +187,7 @@ def scenarios(run):
         "impossible": impossible,
         "stuck": stuck,
         "many_declines": many_declines,
+        "late_arn": late_arn,
         "refund": refund,
     }
 

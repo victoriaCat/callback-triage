@@ -41,6 +41,11 @@ These come from the payment provider's callback and transaction life cycle docs.
   - anything else → `unexpected`, stored status kept;
   - the same status again → `applied` (or `duplicate` once that stretch item exists).
 - Always reply `200` with body `OK` for an accepted callback, whatever its outcome; the provider retries anything else for about 37 hours. (Stretch: a bad signature returns `401` and is recorded as `rejected`.)
+- A merchant ID not listed under `callback-triage.merchants` in `application.yaml` gets `404` and nothing is stored.
+- A body that isn't valid callback JSON is stored as `callback_type` `other`, outcome `invalid`, gets `400`, and its first 200 bytes are logged.
+- A status the receiver doesn't know maps to `PaymentStatus.UNKNOWN`: outcome `unexpected`, stored status kept, `200 OK`, a warning logged, and no payment created if none is stored. Records keep `status` as a String.
+- Reading the stored status, classifying, upserting the payment and inserting the event happen in one `@Transactional` method (`CallbackService.process`).
+- Times: insert every time as `datetime(:value)` and compare as `datetime(col)`. Callback times arrive as ISO-8601 text with `T` and `Z`, which doesn't compare correctly with `datetime('now')` as plain strings.
 - Log one line per callback with callback type, merchant ID, payment ID (or refund ID), status and outcome. `/diagnose` reads these lines, so keep the format stable.
 - Amounts are decimal text in SQLite and `BigDecimal` in Java, never `double`.
 - Don't store the `customer` block (email, phone, IP) or the cardholder name.

@@ -1,0 +1,5 @@
+# Loaded for tests through @ActiveProfiles("test") on TestDatabase.
+logging:
+  file:
+    # Tests log to the console only, never to logs/callbacks.log, which /diagnose reads.
+    name: ""

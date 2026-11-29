@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.core.env.Environment;
 import org.springframework.jdbc.core.simple.JdbcClient;
 
 @SpringBootTest
@@ -16,8 +17,17 @@ class CallbackTriageApplicationTests extends TestDatabase {
 	@Autowired
 	MerchantProperties merchants;
 
+	@Autowired
+	Environment environment;
+
 	@Test
 	void contextLoads() {
+	}
+
+	@Test
+	void testsDoNotWriteTheLogFile() {
+		// application-test.yaml clears the log file that /diagnose reads.
+		assertThat(environment.getProperty("logging.file.name")).isEmpty();
 	}
 
 	@Test

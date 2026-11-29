@@ -247,6 +247,28 @@ class CallbackControllerTests extends TestDatabase {
 	}
 
 	@Test
+	void paymentWithoutCardLeavesCardFieldsEmpty() throws Exception {
+		send("m-alpha", """
+				{"callback_time":"2026-11-29T10:00:00Z","payment_method":"EWALLET",
+				 "payment_data":{"id":"pay-1","status":"NEW","amount":10.50,"currency":"EUR",
+				                 "created":"2026-11-29T09:59:00Z"}}
+				""");
+		send("m-alpha", """
+				{"callback_time":"2026-11-29T10:01:00Z","payment_method":"EWALLET",
+				 "payment_data":{"id":"pay-1","status":"COMPLETED","amount":10.50,"currency":"EUR",
+				                 "created":"2026-11-29T09:59:00Z"}}
+				""");
+
+		Map<String, Object> row = payment("pay-1");
+		assertThat(row).containsEntry("status", "COMPLETED").containsEntry("payment_method", "EWALLET");
+		assertThat(row.get("card_brand")).isNull();
+		assertThat(row.get("issuing_country_code")).isNull();
+		assertThat(row.get("rrn")).isNull();
+		assertThat(row.get("arn")).isNull();
+		assertThat(outcomes()).containsExactly("applied", "applied");
+	}
+
+	@Test
 	void callbackWithoutPaymentDataIsLoggedAsOther() throws Exception {
 		send("m-alpha", "{\"callback_time\":\"2026-11-29T10:00:00Z\"}");
 

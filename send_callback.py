@@ -64,8 +64,8 @@ def card_rrn(payment_id, status):
 
 
 def payment_callback(payment_id, status, created, sent, amount=Decimal("25.00"), decline_code=None,
-                     rrn=None, arn=None):
-    """rrn and arn are strings, sent only when given."""
+                     rrn=None, arn=None, payment_method="BANKCARD"):
+    """rrn and arn are strings, sent only when given. Only BANKCARD callbacks carry a card_account."""
     payment_data = {
         "id": payment_id,
         "status": status,
@@ -80,20 +80,22 @@ def payment_callback(payment_id, status, created, sent, amount=Decimal("25.00"),
     if decline_code:
         payment_data["decline_code"] = decline_code
         payment_data["decline_reason"] = DECLINE_REASONS.get(decline_code, "Declined")
-    return {
+    callback = {
         "callback_time": iso(sent),
-        "payment_method": "BANKCARD",
+        "payment_method": payment_method,
         "merchant_order": {"id": "order-" + payment_id, "description": "Test order"},
-        "card_account": {
+    }
+    if payment_method == "BANKCARD":
+        callback["card_account"] = {
             "masked_pan": "411111...1111",
             "issuing_country_code": "DE",
             "holder": "Test Holder",
             "card_brand": "VISA",
             "expiration": "12/2030",
-        },
-        "customer": {"email": "customer@example.com", "id": "cust-1", "locale": "en"},
-        "payment_data": payment_data,
-    }
+        }
+    callback["customer"] = {"email": "customer@example.com", "id": "cust-1", "locale": "en"}
+    callback["payment_data"] = payment_data
+    return callback
 
 
 def refund_callback(payment_id, refund_id, status, created, sent, amount, remaining):
@@ -121,9 +123,11 @@ def scenarios(run):
     a = lambda n: f"pay-a-{run}-{n}"
     b = lambda n: f"pay-b-{run}-{n}"
 
-    def lifecycle(merchant, pid, created, statuses):
-        return [(merchant, payment_callback(pid, s, created, created + timedelta(minutes=i + 1), rrn=card_rrn(pid, s)),
-                 "applied")
+    def lifecycle(merchant, pid, created, statuses, payment_method="BANKCARD"):
+        """A payment moving through statuses, one minute apart. Only card payments get an rrn."""
+        return [(merchant, payment_callback(pid, s, created, created + timedelta(minutes=i + 1),
+                                            rrn=card_rrn(pid, s) if payment_method == "BANKCARD" else None,
+                                            payment_method=payment_method), "applied")
                 for i, s in enumerate(statuses)]
 
     success = []
@@ -176,6 +180,10 @@ def scenarios(run):
     late_arn.append(("m-alpha", payment_callback(a("050"), "COMPLETED", created, created + timedelta(days=1),
                                                  arn="arn-" + a("050")), "applied"))
 
+    # A payment that isn't a card payment: no card_account, no rrn, no arn. The method name is made up.
+    non_card = lifecycle("m-beta", b("060"), ago(days=1, hours=8), ["NEW", "IN_PROGRESS", "COMPLETED"],
+                         payment_method="EWALLET")
+
     refund_created = ago(hours=20)
     refund = [("m-alpha", refund_callback(a("001"), f"ref-a-{run}-001", "COMPLETED", refund_created,
                                           refund_created + timedelta(minutes=1), Decimal("10.00"), Decimal("15.00")), "logged")]
@@ -188,6 +196,7 @@ def scenarios(run):
         "stuck": stuck,
         "many_declines": many_declines,
         "late_arn": late_arn,
+        "non_card": non_card,
         "refund": refund,
     }
 

@@ -40,7 +40,7 @@ python3 send_callback.py     # in another terminal: send the test scenarios
 
 The receiver writes `callbacks.db` and `logs/callbacks.log` in the working directory (both git-ignored). The test merchants are `m-alpha` and `m-beta`, set in `src/main/resources/application.yaml`.
 
-`send_callback.py --list` shows the scenarios: successful payments, declines with different codes, an out-of-order update (`stale`), an impossible move (`unexpected`), a payment stuck in IN_PROGRESS, a merchant with many declines (`m-beta`), an arn arriving in a later callback, and a refund (`logged`). `--only <scenario>` sends one, `--dry-run` prints the bodies without sending them, and `--check` reads `callbacks.db` afterwards and checks that every callback got its expected outcome.
+`send_callback.py --list` shows the scenarios: successful payments, declines with different codes, an out-of-order update (`stale`), an impossible move (`unexpected`), a payment stuck in IN_PROGRESS, a merchant with many declines (`m-beta`), an arn arriving in a later callback, a payment without a card, and a refund (`logged`). `--only <scenario>` sends one, `--dry-run` prints the bodies without sending them, and `--check` reads `callbacks.db` afterwards and checks that every callback got its expected outcome.
 
 Run a query yourself:
 

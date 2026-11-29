@@ -1,0 +1,204 @@
+#!/usr/bin/env python3
+"""Send made-up payment callbacks to the local receiver.
+
+Each scenario builds JSON shaped like the payment provider's payment callback and
+sends exactly the bytes it built. All times are relative to now, so the
+diagnostic queries ("stuck for more than an hour", "last 7 days") find them.
+
+    python3 send_callback.py                  # every scenario
+    python3 send_callback.py --only stuck     # one scenario
+    python3 send_callback.py --list
+    python3 send_callback.py --dry-run        # print the bodies, send nothing
+
+Payment IDs carry a run ID (default: the current time), so running the script
+again creates new payments instead of replaying old ones.
+"""
+
+import argparse
+import json
+import sys
+import urllib.error
+import urllib.request
+from datetime import datetime, timedelta, timezone
+
+NOW = datetime.now(timezone.utc).replace(microsecond=0)
+DECLINE_REASONS = {
+    "03": "Declined by Antifraud",
+    "10": "Declined by bank (reason not specified)",
+    "12": "Soft decline: EMV 3DS Authentication required",
+    "13": "Insufficient funds",
+    "19": "Incorrect payment data",
+}
+
+
+def iso(moment):
+    return moment.strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def ago(**delta):
+    return NOW - timedelta(**delta)
+
+
+def payment_callback(payment_id, status, created, sent, amount="25.00", decline_code=None, rrn=True):
+    payment_data = {
+        "id": payment_id,
+        "status": status,
+        "amount": amount,
+        "currency": "EUR",
+        "created": iso(created),
+    }
+    if rrn and status not in ("NEW", "IN_PROGRESS", "DECLINED"):
+        payment_data["rrn"] = "rrn-" + payment_id
+    if decline_code:
+        payment_data["decline_code"] = decline_code
+        payment_data["decline_reason"] = DECLINE_REASONS.get(decline_code, "Declined")
+    return {
+        "callback_time": iso(sent),
+        "payment_method": "BANKCARD",
+        "merchant_order": {"id": "order-" + payment_id, "description": "Test order"},
+        "card_account": {
+            "masked_pan": "411111...1111",
+            "issuing_country_code": "DE",
+            "holder": "Test Holder",
+            "card_brand": "VISA",
+            "expiration": "12/2030",
+        },
+        "customer": {"email": "customer@example.com", "id": "cust-1", "locale": "en"},
+        "payment_data": payment_data,
+    }
+
+
+def refund_callback(payment_id, refund_id, status, created, sent, amount, remaining):
+    return {
+        "callback_time": iso(sent),
+        "payment_method": "BANKCARD",
+        "merchant_order": {"id": "order-" + payment_id},
+        "payment_data": {"id": payment_id, "remaining_amount": remaining},
+        "refund_data": {
+            "id": refund_id,
+            "status": status,
+            "amount": amount,
+            "currency": "EUR",
+            "created": iso(created),
+        },
+    }
+
+
+def scenarios(run):
+    """Each scenario is a list of (merchant ID, callback, expected outcome)."""
+    a = lambda n: f"pay-a-{run}-{n}"
+    b = lambda n: f"pay-b-{run}-{n}"
+
+    def lifecycle(merchant, pid, created, statuses):
+        return [(merchant, payment_callback(pid, s, created, created + timedelta(minutes=i + 1)), "applied")
+                for i, s in enumerate(statuses)]
+
+    success = []
+    for n, days in (("001", 1), ("002", 2), ("003", 4)):
+        success += lifecycle("m-alpha", a(n), ago(days=days), ["NEW", "IN_PROGRESS", "AUTHORIZED", "COMPLETED"])
+    success += lifecycle("m-beta", b("001"), ago(days=1, hours=2), ["NEW", "IN_PROGRESS", "AUTHORIZED", "COMPLETED"])
+    success += lifecycle("m-beta", b("002"), ago(days=3), ["NEW", "IN_PROGRESS", "AUTHORIZED", "COMPLETED"])
+
+    declines = []
+    for n, code, days in (("010", "13", 1), ("011", "10", 2), ("012", "03", 3), ("013", "12", 5), ("014", "19", 6)):
+        created = ago(days=days, hours=1)
+        declines += lifecycle("m-alpha", a(n), created, ["NEW", "IN_PROGRESS"])
+        declines.append(("m-alpha", payment_callback(a(n), "DECLINED", created, created + timedelta(minutes=3),
+                                                     decline_code=code), "applied"))
+
+    created = ago(days=1, hours=5)
+    out_of_order = [
+        ("m-alpha", payment_callback(a("020"), "IN_PROGRESS", created, created + timedelta(minutes=1)), "applied"),
+        ("m-alpha", payment_callback(a("020"), "COMPLETED", created, created + timedelta(minutes=3)), "applied"),
+        ("m-alpha", payment_callback(a("020"), "AUTHORIZED", created, created + timedelta(minutes=2)), "stale"),
+    ]
+
+    created = ago(days=2, hours=3)
+    impossible = [
+        ("m-alpha", payment_callback(a("030"), "DECLINED", created, created + timedelta(minutes=1),
+                                     decline_code="13"), "applied"),
+        ("m-alpha", payment_callback(a("030"), "COMPLETED", created, created + timedelta(minutes=2)), "unexpected"),
+    ]
+
+    created = ago(hours=3)
+    stuck = lifecycle("m-alpha", a("040"), created, ["NEW", "IN_PROGRESS"])
+
+    # m-beta declines far more often than m-alpha, mostly insufficient funds and soft declines.
+    many_declines = []
+    codes = ["13", "13", "13", "13", "12", "12", "12", "10", "10", "03", "19", "13"]
+    for i, code in enumerate(codes):
+        created = ago(days=i % 6, hours=2 + i)
+        pid = b(f"{100 + i}")
+        many_declines += lifecycle("m-beta", pid, created, ["NEW", "IN_PROGRESS"])
+        many_declines.append(("m-beta", payment_callback(pid, "DECLINED", created, created + timedelta(minutes=3),
+                                                         decline_code=code), "applied"))
+
+    refund_created = ago(hours=20)
+    refund = [("m-alpha", refund_callback(a("001"), f"ref-a-{run}-001", "COMPLETED", refund_created,
+                                          refund_created + timedelta(minutes=1), "10.00", "15.00"), "logged")]
+
+    return {
+        "success": success,
+        "declines": declines,
+        "out_of_order": out_of_order,
+        "impossible": impossible,
+        "stuck": stuck,
+        "many_declines": many_declines,
+        "refund": refund,
+    }
+
+
+def send(url, merchant, body):
+    request = urllib.request.Request(f"{url}/callbacks/{merchant}", data=body.encode("utf-8"), method="POST",
+                                     headers={"Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(request, timeout=10) as response:
+            return response.status, response.read().decode()
+    except urllib.error.HTTPError as e:
+        return e.code, e.read().decode()
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--url", default="http://localhost:8080")
+    parser.add_argument("--only", action="append", help="scenario to send; repeat for several")
+    parser.add_argument("--run-id", default=NOW.strftime("%m%d%H%M%S"))
+    parser.add_argument("--list", action="store_true", help="list the scenarios and exit")
+    parser.add_argument("--dry-run", action="store_true", help="print the bodies instead of sending them")
+    args = parser.parse_args()
+
+    all_scenarios = scenarios(args.run_id)
+    if args.list:
+        for name, callbacks in all_scenarios.items():
+            print(f"{name:14} {len(callbacks)} callbacks")
+        return 0
+    unknown = set(args.only or []) - set(all_scenarios)
+    if unknown:
+        parser.error("unknown scenario: " + ", ".join(sorted(unknown)))
+
+    failures = 0
+    for name in args.only or all_scenarios:
+        print(f"== {name}")
+        for merchant, callback, expected in all_scenarios[name]:
+            # Build the bytes once and send exactly these, so a signature over them would stay valid.
+            body = json.dumps(callback, separators=(",", ":"), ensure_ascii=False)
+            data = callback.get("refund_data") or callback["payment_data"]
+            label = f"{merchant:8} {callback['payment_data']['id']:24} {data['status']:12} expect {expected}"
+            if args.dry_run:
+                print(f"{label}\n  {body}")
+                continue
+            try:
+                status, reply = send(args.url, merchant, body)
+            except OSError as e:
+                print(f"Can't reach {args.url}: {e}. Is the receiver running (./mvnw spring-boot:run)?")
+                return 1
+            ok = status == 200 and reply == "OK"
+            failures += not ok
+            print(f"{label}  -> {status} {reply}")
+    if failures:
+        print(f"{failures} callbacks were not accepted")
+    return 1 if failures else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

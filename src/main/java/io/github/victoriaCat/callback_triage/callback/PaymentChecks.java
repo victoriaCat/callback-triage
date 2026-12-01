@@ -9,29 +9,33 @@ import java.util.regex.Pattern;
  */
 final class PaymentChecks {
 
-	/** At most 3 decimals (enough for currencies like KWD) and 15 digits before the decimal point. */
-	static final int MAX_DECIMALS = 3;
+    /**
+     * At most 3 decimals (enough for currencies like KWD) and 15 digits before the decimal point.
+     */
+    private static final int MAX_DECIMALS = 3;
+    private static final int MAX_WHOLE_DIGITS = 15;
+    private static final Pattern CURRENCY = Pattern.compile("[A-Z]{3}");
 
-	static final int MAX_WHOLE_DIGITS = 15;
+    private PaymentChecks() {
+    }
 
-	private static final Pattern CURRENCY = Pattern.compile("[A-Z]{3}");
+    /**
+     * True for a positive amount with at most 3 decimals and 15 whole digits; trailing zeros don't count.
+     */
+    static boolean validAmount(BigDecimal amount) {
+        if (amount == null || amount.signum() <= 0) {
+            return false;
+        }
+        BigDecimal plain = amount.stripTrailingZeros();
+        int decimals = Math.max(plain.scale(), 0);
+        int wholeDigits = plain.precision() - plain.scale();
+        return decimals <= MAX_DECIMALS && wholeDigits <= MAX_WHOLE_DIGITS;
+    }
 
-	private PaymentChecks() {
-	}
-
-	/** True for a positive amount with at most 3 decimals and 15 whole digits; trailing zeros don't count. */
-	static boolean validAmount(BigDecimal amount) {
-		if (amount == null || amount.signum() <= 0) {
-			return false;
-		}
-		BigDecimal plain = amount.stripTrailingZeros();
-		int decimals = Math.max(plain.scale(), 0);
-		int wholeDigits = plain.precision() - plain.scale();
-		return decimals <= MAX_DECIMALS && wholeDigits <= MAX_WHOLE_DIGITS;
-	}
-
-	/** True for a three-letter upper-case code such as EUR (the ISO 4217 shape). */
-	static boolean validCurrency(String currency) {
-		return currency != null && CURRENCY.matcher(currency).matches();
-	}
+    /**
+     * True for a three-letter upper-case code such as EUR (the ISO 4217 shape).
+     */
+    static boolean validCurrency(String currency) {
+        return currency != null && CURRENCY.matcher(currency).matches();
+    }
 }

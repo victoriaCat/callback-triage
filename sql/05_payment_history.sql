@@ -1,4 +1,4 @@
--- 5. Every callback for one payment, oldest first, with the payment's current row (used by /diagnose).
+-- 5. Every callback for one payment, oldest first, with the payment's current row.
 -- Required parameter: :payment_id
 SELECT e.id            AS event_id,
        e.callback_type,

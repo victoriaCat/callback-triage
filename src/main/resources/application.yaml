@@ -22,5 +22,4 @@ callback-triage:
 
 logging:
   file:
-    # /diagnose reads the one-line-per-callback log from here.
     name: logs/callbacks.log
